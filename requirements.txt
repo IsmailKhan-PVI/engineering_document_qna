@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
+lancedb
+pandas
+pyarrow
+sentence-transformers
+docling
+transformers>=4.51.0
+accelerate
+torch
