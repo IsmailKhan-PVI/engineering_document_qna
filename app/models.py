@@ -6,11 +6,21 @@ class AskRequest(BaseModel):
     top_k: int = Field(default=5, ge=1, le=20)
 
 
+class Box(BaseModel):
+    page: int
+    l: float
+    t: float
+    r: float
+    b: float
+
+
 class Source(BaseModel):
     document: str
     page: int | None = None
     headings: list[str] = []
+    boxes: list[Box] = []
     score: float
+    vector_score: float | None = None
     text: str
 
 
@@ -22,4 +32,5 @@ class AskResponse(BaseModel):
 class IngestResponse(BaseModel):
     document: str
     chunks: int
+    reused: bool = False
     message: str

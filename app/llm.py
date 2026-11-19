@@ -1,17 +1,39 @@
 from functools import lru_cache
 import torch
-from transformers import AutoTokenizer, AutoModelForCausalLM
-from .config import QWEN_MODEL, MAX_NEW_TOKENS
+from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
+from .config import QWEN_MODEL, MAX_NEW_TOKENS, QWEN_QUANTIZATION
+
+# Below this much VRAM, a 4B model in bf16 (~8 GB) won't fit, so "auto" quantizes to 4-bit.
+FULL_PRECISION_MIN_VRAM_GB = 10
 
 
 @lru_cache(maxsize=1)
 def get_qwen():
     tokenizer = AutoTokenizer.from_pretrained(QWEN_MODEL)
-    model = AutoModelForCausalLM.from_pretrained(
-        QWEN_MODEL,
-        torch_dtype="auto",
-        device_map="auto",
-    )
+    kwargs = {"torch_dtype": "auto", "device_map": "auto"}
+
+    if torch.cuda.is_available():
+        vram_gb = torch.cuda.get_device_properties(0).total_memory / 1024**3
+        mode = QWEN_QUANTIZATION
+        if mode == "auto":
+            mode = "none" if vram_gb >= FULL_PRECISION_MIN_VRAM_GB else "4bit"
+        if mode in ("4bit", "8bit"):
+            kwargs["quantization_config"] = (
+                BitsAndBytesConfig(
+                    load_in_4bit=True,
+                    bnb_4bit_quant_type="nf4",
+                    bnb_4bit_compute_dtype=torch.bfloat16,
+                )
+                if mode == "4bit"
+                else BitsAndBytesConfig(load_in_8bit=True)
+            )
+            kwargs["device_map"] = {"": 0}
+            kwargs.pop("torch_dtype")
+        print(f"Qwen: CUDA ({vram_gb:.1f} GB VRAM), quantization={mode}")
+    else:
+        print("Qwen: CUDA not available, running on CPU")
+
+    model = AutoModelForCausalLM.from_pretrained(QWEN_MODEL, **kwargs)
     return tokenizer, model
 
 

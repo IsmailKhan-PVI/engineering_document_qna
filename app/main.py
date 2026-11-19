@@ -3,7 +3,8 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import UPLOAD_DIR
+from .config import UPLOAD_DIR, RERANK_ENABLED, RETRIEVE_K
+from .reranker import rerank
 from .models import AskRequest, AskResponse, IngestResponse, Source
 from .rag import RAGStore
 from .llm import answer_question
@@ -37,15 +38,29 @@ async def upload_pdf(file: UploadFile = File(...)):
             output.write(chunk)
 
     try:
-        count = rag.ingest_pdf(destination)
+        count, reused, active_document = rag.ingest_pdf(destination)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Ingestion failed: {exc}") from exc
 
+    if reused:
+        message = "Identical PDF already indexed. Reusing existing chunks and embeddings; no reprocessing was performed."
+    else:
+        message = "PDF extracted, chunked, embedded, and saved to LanceDB."
+
     return IngestResponse(
-        document=safe_name,
+        document=active_document,
         chunks=count,
-        message="PDF extracted, chunked, embedded, and saved to LanceDB.",
+        reused=reused,
+        message=message,
     )
+
+
+@app.get("/pdf/{filename}")
+def get_pdf(filename: str):
+    path = UPLOAD_DIR / Path(filename).name
+    if path.suffix.lower() != ".pdf" or not path.is_file():
+        raise HTTPException(status_code=404, detail="PDF not found.")
+    return FileResponse(path, media_type="application/pdf", content_disposition_type="inline")
 
 
 @app.get("/current-document")
@@ -53,12 +68,25 @@ def current_document():
     return {"document": rag.current_document}
 
 
+# @app.get("/documents")
+# def documents():
+#     """Return every currently indexed PDF and its metadata."""
+#     return {"documents": rag.list_documents()}
+
+
 @app.post("/ask", response_model=AskResponse)
 def ask(request: AskRequest):
     if not rag.current_document:
         raise HTTPException(status_code=404, detail="No current PDF. Upload a PDF first.")
 
-    sources = rag.search(request.question, request.top_k, rag.current_document)
+    if RERANK_ENABLED:
+        candidates = rag.search(request.question, max(RETRIEVE_K, request.top_k), rag.current_document)
+        try:
+            sources = rerank(request.question, candidates, request.top_k)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Reranking failed: {exc}") from exc
+    else:
+        sources = rag.search(request.question, request.top_k, rag.current_document)
     if not sources:
         raise HTTPException(status_code=404, detail=f"No searchable content found in the current document: {rag.current_document}")
 

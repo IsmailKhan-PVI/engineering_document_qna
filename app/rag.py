@@ -2,6 +2,7 @@ from pathlib import Path
 import hashlib
 import json
 import lancedb
+import pyarrow as pa
 from docling.document_converter import DocumentConverter
 from docling.chunking import HybridChunker
 from .config import LANCEDB_DIR, TABLE_NAME, UPLOAD_DIR, INDEX_MANIFEST
@@ -19,6 +20,13 @@ class RAGStore:
 
         if TABLE_NAME in self.db.table_names():
             self.table = self.db.open_table(TABLE_NAME)
+            # Tables indexed before highlighting existed lack the boxes column.
+            if "boxes" not in self.table.schema.names:
+                self.table.add_columns({"boxes": "cast('[]' as string)"})
+            # Older tables inferred `page` as a null-typed column (it was always None).
+            if pa.types.is_null(self.table.schema.field("page").type):
+                self.table.drop_columns(["page"])
+                self.table.add_columns({"page": "cast(NULL as bigint)"})
 
         # Restore the most recently uploaded/indexed PDF.
         indexed_documents = [UPLOAD_DIR / name for name in self.manifest.values()]
@@ -106,13 +114,11 @@ class RAGStore:
             raise ValueError("No text chunks were produced from the PDF.")
 
         vectors = embed_documents(texts)
+        pages = result.document.pages
         rows = []
         for i, (chunk, text, vector) in enumerate(zip(chunks, texts, vectors)):
-            page = None
-            try:
-                page = chunk.meta.origin.page_no
-            except (AttributeError, TypeError):
-                pass
+            boxes = self._chunk_boxes(chunk, pages)
+            page = boxes[0]["page"] if boxes else None
 
             try:
                 headings = list(chunk.meta.headings or [])
@@ -125,6 +131,7 @@ class RAGStore:
                 "page": page,
                 "headings": headings,
                 "text": text,
+                "boxes": json.dumps(boxes),
                 "vector": vector,
             })
 
@@ -145,6 +152,30 @@ class RAGStore:
         self.manifest[digest] = pdf_path.name
         self._save_manifest()
         return len(rows), False, pdf_path.name
+
+    @staticmethod
+    def _chunk_boxes(chunk, pages) -> list[dict]:
+        """Return the chunk's regions as page-relative fractions (0-1, top-left origin)."""
+        boxes = []
+        try:
+            items = chunk.meta.doc_items or []
+        except AttributeError:
+            return boxes
+        for item in items:
+            for prov in getattr(item, "prov", None) or []:
+                try:
+                    size = pages[prov.page_no].size
+                    bbox = prov.bbox.to_top_left_origin(size.height)
+                    boxes.append({
+                        "page": int(prov.page_no),
+                        "l": max(0.0, bbox.l / size.width),
+                        "t": max(0.0, bbox.t / size.height),
+                        "r": min(1.0, bbox.r / size.width),
+                        "b": min(1.0, bbox.b / size.height),
+                    })
+                except (AttributeError, KeyError, TypeError, ZeroDivisionError):
+                    continue
+        return boxes
 
     def _count_document_chunks(self, document: str) -> int:
         if self.table is None:
@@ -169,18 +200,23 @@ class RAGStore:
             self.table.search(query_vector, vector_column_name="vector")
             .where(f"document = {self._sql_string(document)}")
             .distance_type("cosine")
-            .select(["document", "page", "headings", "text"])
+            .select(["document", "page", "headings", "text", "boxes"])
             .limit(top_k)
             .to_pandas()
         )
 
         records = []
         for row in result.to_dict(orient="records"):
+            try:
+                boxes = json.loads(row.get("boxes") or "[]")
+            except (TypeError, json.JSONDecodeError):
+                boxes = []
             records.append({
                 "document": row["document"],
-                "page": int(row["page"]) if row["page"] is not None else None,
-                "headings": row["headings"] or [],
+                "page": int(row["page"]) if row["page"] is not None and row["page"] == row["page"] else None,
+                "headings": row["headings"] if row["headings"] is not None else [],
                 "text": row["text"],
+                "boxes": boxes,
                 "score": float(1.0 - row["_distance"]) if "_distance" in row else 0.0,
             })
         return records

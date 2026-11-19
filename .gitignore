@@ -1,3 +1,11 @@
+*.txn
+**.txn
+*.lance
+**.lance
+*.pdf
+**.pdf
+data/**
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
@@ -6,6 +14,10 @@ __pycache__/
 # C extensions
 *.so
 
+*.lance
+**.lance
+*.pdf
+**.pdf
 # Distribution / packaging
 .Python
 build/

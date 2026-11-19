@@ -9,4 +9,9 @@ sentence-transformers
 docling
 transformers>=4.51.0
 accelerate
-torch
+bitsandbytes
+
+# CUDA 13 build of PyTorch (pip would otherwise pick the CPU-only wheel on Windows)
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.14.0+cu130
+torchvision==0.29.0+cu130

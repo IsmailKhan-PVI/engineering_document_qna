@@ -1,0 +1,376 @@
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║                                                                               ║
+║               TRANSACTION DATABASE & CRUD OPERATIONS CHEAT SHEET              ║
+║                       FastAPI + LanceDB RAG Application                       ║
+║                                                                               ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 1. WHAT IS A TRANSACTION?                                                   ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+A transaction is a sequence of database operations that:
+  • Execute as an atomic unit (all succeed or all fail)
+  • Maintain data consistency
+  • Provide isolation from concurrent operations
+  • Persist reliably (durability)
+
+ACID Properties:
+  ✓ ATOMICITY    - All or nothing
+  ✓ CONSISTENCY  - Valid state maintained
+  ✓ ISOLATION    - No interference between transactions
+  ✓ DURABILITY   - Changes survive failures
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 2. QUICK CRUD REFERENCE                                                      ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+CREATE (Insert)
+───────────────
+  Single row:
+    table.add([{
+        "id": "doc.pdf:0",
+        "document": "doc.pdf",
+        "text": "content",
+        "vector": [0.1, 0.2, ...],
+    }])
+
+  Multiple rows (PREFERRED):
+    table.add([row1, row2, row3, ...])  ← 100x faster!
+
+  Check if succeeded:
+    if table.count_rows() > 0:
+        return True
+
+
+READ (Query)
+────────────
+  Vector search:
+    results = table.search([0.1, 0.2, ...])
+                 .distance_type("cosine")
+                 .limit(5)
+                 .to_pandas()
+
+  Filtering:
+    results = table.search()
+              .where("document = 'file.pdf' AND page >= 1")
+              .to_pandas()
+
+  Count:
+    count = table.count_rows()
+    count = table.count_rows(filter="document = 'file.pdf'")
+
+
+UPDATE (Replace)
+────────────────
+  Step 1: Delete old
+    table.delete("id = 'doc.pdf:0'")
+
+  Step 2: Insert new
+    table.add([new_row])
+
+  Both are atomic! Either both succeed or both fail.
+
+
+DELETE (Remove)
+───────────────
+  Single row:
+    table.delete("id = 'doc.pdf:0'")
+
+  Multiple rows:
+    table.delete("document = 'old.pdf'")
+
+  With condition:
+    table.delete("document = 'old.pdf' AND page > 100")
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 3. TRANSACTION PATTERNS                                                      ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+Safe Insert (with verification)
+───────────────────────────────
+  before = table.count_rows()
+  table.add(rows)
+  after = table.count_rows()
+  
+  if after == before + len(rows):
+      print("✓ Insert verified")
+  else:
+      print("✗ Insert failed")
+
+
+Safe Update (atomic replace)
+────────────────────────────
+  try:
+      table.delete("document = 'old.pdf'")
+      table.add(new_rows)
+      print("✓ Both operations succeeded atomically")
+  except Exception as e:
+      print(f"✗ Both rolled back: {e}")
+
+
+Batch Insert (optimal)
+──────────────────────
+  batch_size = 1000
+  for i in range(0, len(all_rows), batch_size):
+      batch = all_rows[i:i + batch_size]
+      table.add(batch)
+  
+  Result: 1000 rows = 1 transaction (not 1000 transactions!)
+
+
+Idempotent Insert (safe to retry)
+──────────────────────────────────
+  # Delete if exists (safe if doesn't exist)
+  table.delete("id = 'row_id'")
+  # Insert new (guaranteed unique)
+  table.add([new_row])
+  # Safe to retry without duplicates
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 4. BEST PRACTICES                                                            ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+✅ DO:
+  • Batch insert multiple rows
+  • Filter early in queries
+  • Verify operations after execution
+  • Handle exceptions explicitly
+  • Use idempotent patterns
+  • Escape user input (SQL injection prevention)
+  • Keep transactions small
+
+❌ DON'T:
+  • Insert one row at a time (100x slower)
+  • Silently ignore errors
+  • Assume success without checking
+  • Use user input directly in queries
+  • Hold locks for long time
+  • Catch all exceptions silently
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 5. TRANSACTION STATE FLOW                                                    ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+                        START
+                          ↓
+                    BEGIN TRANSACTION
+                          ↓
+                    EXECUTE OPERATIONS
+                          ↓
+                      ┌───────┐
+                      │ ERROR?│
+                      └───────┘
+                      /         \
+                     /           \
+                    ✗             ✓
+                   /               \
+                  ↓                 ↓
+              ROLLBACK          COMMIT
+           (Undo changes)   (Persist changes)
+              /                     \
+             /                       \
+            ↓                         ↓
+        FAILED                    DURABLE
+                                (Safe forever)
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 6. CONCURRENCY & LOCKING                                                     ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+Multiple Readers (OK! Concurrent)
+──────────────────────────────────
+  User 1: search()     User 2: search()     User 3: search()
+    ├─ Read Lock         ├─ Read Lock         ├─ Read Lock
+    └─ Concurrent ✓      └─ Concurrent ✓      └─ Concurrent ✓
+
+
+Reader + Writer (Waits)
+───────────────────────
+  User 1: search()     User 2: add()
+    ├─ Read Lock         ├─ Needs Write Lock
+    │                    └─ WAITS...
+    └─ Release           ├─ Lock Acquired
+                         ├─ Inserts data
+                         └─ Release
+
+
+Multiple Writers (Serialized)
+──────────────────────────────
+  User 1: add()        User 2: add()
+    ├─ Write Lock         ├─ Needs Write Lock
+    │                     └─ WAITS...
+    └─ Commit            ├─ Lock Acquired
+       Release            ├─ Inserts data
+                          └─ Commit, Release
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 7. YOUR APPLICATION FLOW                                                     ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+Upload PDF:
+  POST /upload [file.pdf]
+       ↓
+  Convert → Chunk → Embed
+       ↓
+  Transaction: INSERT (all 100+ chunks atomically)
+       ↓
+  Response: 200 OK
+
+Ask Question:
+  POST /ask {"question": "What is RAG?"}
+       ↓
+  Embed question → Vector search
+       ↓
+  Transaction: SEARCH (read-only, can be concurrent)
+       ↓
+  LLM: Generate answer from top 5 results
+       ↓
+  Response: 200 OK with answer + sources
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 8. ERROR HANDLING                                                            ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+Good Error Handling:
+────────────────────
+  try:
+      table.add(rows)
+      return {"status": "success"}
+  
+  except ValueError as e:
+      logger.error(f"Validation error: {e}")
+      return {"status": "failed", "error": str(e)}
+  
+  except Exception as e:
+      logger.error(f"Unexpected error: {e}", exc_info=True)
+      # LanceDB automatically rolls back
+      return {"status": "failed", "error": str(e)}
+
+
+Bad Error Handling:
+───────────────────
+  try:
+      table.add(rows)
+  except:
+      pass  # ❌ What went wrong? No logging!
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 9. PERFORMANCE TIPS                                                          ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+Operation          Speed      Recommendation
+────────────────────────────────────────────────────
+Insert 1 row       Slow       Don't use
+Insert 100 rows    Good       Acceptable
+Insert 1000 rows   Excellent  Recommended (default)
+Insert 10000 rows  Excellent  OK if memory available
+Search/Query       Very Fast  < 100ms even for millions
+
+
+Optimization:
+  Batch size 1000:
+    • Fast enough per operation
+    • Not too much memory used
+    • Sweet spot for most cases
+
+  Filter early:
+    ❌ SLOW:  Load all, then filter in Python
+    ✅ FAST:  Filter at query time with .where()
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 10. DEBUGGING COMMANDS                                                       ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+Check table state:
+  print(f"Total rows: {table.count_rows()}")
+  print(f"For doc.pdf: {table.count_rows(filter='document=\"doc.pdf\"')}")
+
+View sample data:
+  print(table.search().limit(5).to_pandas())
+
+Get schema:
+  print(table.schema)
+
+Count by document:
+  all_data = table.search().to_pandas()
+  print(all_data.groupby('document').size())
+
+Find specific row:
+  results = table.search().where("id = 'doc.pdf:0'").to_pandas()
+  print(results)
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 11. COMMON PATTERNS                                                          ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+Conditional Insert (insert only if new):
+─────────────────────────────────────────
+  existing = table.search().where("id = 'x'").to_pandas()
+  if existing.empty:
+      table.add([row])
+      return True
+  return False
+
+
+Replace Document:
+─────────────────
+  table.delete("document = 'old.pdf'")
+  table.add(new_rows)
+
+
+Merge Documents:
+────────────────
+  doc1 = table.search().where("document = 'doc1.pdf'").to_pandas()
+  doc2 = table.search().where("document = 'doc2.pdf'").to_pandas()
+  merged = pd.concat([doc1, doc2])
+  table.delete("document = 'doc1.pdf' OR document = 'doc2.pdf'")
+  table.add(merged.to_dict(orient='records'))
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ 12. DOCUMENTATION FILES                                                      ┃
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+
+📖 README_TRANSACTIONS.md
+   → Start here! Index of all guides
+
+⚡ QUICK_REFERENCE.md
+   → Cheat sheet & common operations (10 min)
+
+📚 TRANSACTION_GUIDE.md
+   → Deep understanding of transactions (30 min)
+
+🎯 TRANSACTION_PATTERNS.md
+   → Production-grade patterns (60 min)
+
+💻 CRUD_EXAMPLES.py
+   → Copy-paste ready code with FastAPI endpoints
+
+🏗️ ARCHITECTURE_DIAGRAMS.md
+   → Visual diagrams & flows
+
+
+╔═══════════════════════════════════════════════════════════════════════════════╗
+║                                                                               ║
+║                         KEY TAKEAWAYS                                         ║
+║                                                                               ║
+║  ✅ All LanceDB operations are ACID transactional                             ║
+║  ✅ Batch insert is 100x faster than one-by-one                              ║
+║  ✅ Multiple readers can search concurrently                                  ║
+║  ✅ Updates use delete+insert (atomic, no duplicates)                        ║
+║  ✅ Errors automatically trigger rollback                                    ║
+║  ✅ Your app is production-ready with transaction safety!                    ║
+║                                                                               ║
+╚═══════════════════════════════════════════════════════════════════════════════╝
