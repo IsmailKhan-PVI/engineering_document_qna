@@ -185,6 +185,7 @@ venv.bak/
 .mypy_cache/
 .dmypy.json
 dmypy.json
+**query_logs.json
 
 # Pyre type checker
 .pyre/
