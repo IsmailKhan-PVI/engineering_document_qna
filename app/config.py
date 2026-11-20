@@ -21,3 +21,13 @@ RERANKER_DEVICE = os.getenv("RERANKER_DEVICE", "cpu")
 RETRIEVE_K = int(os.getenv("RETRIEVE_K", "50"))
 TABLE_NAME = "document_chunks"
 INDEX_MANIFEST = DATA_DIR / "document_index.json"
+QUERY_LOG_DB = DATA_DIR / "query_logs.db"
+QUERY_LOGGING_ENABLED = os.getenv("QUERY_LOGGING_ENABLED", "true").lower() in ("1", "true", "yes")
+
+# Admin & Security Settings
+ADMIN_ENDPOINTS_ENABLED = os.getenv("ADMIN_ENDPOINTS_ENABLED", "false").lower() in ("1", "true", "yes")
+ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", None)
+
+# Security recommendation: Set these in production
+# ADMIN_ENDPOINTS_ENABLED=true
+# ADMIN_API_KEY=your-secure-random-key-here
