@@ -1,17 +1,78 @@
-fastapi
-uvicorn[standard]
-python-multipart
-pydantic
-lancedb
-pandas
-pyarrow
-sentence-transformers
-docling
-transformers>=4.51.0
-accelerate
-bitsandbytes
+# ============================================================================
+# Engineering RAG FastAPI - Production Requirements
+# ============================================================================
+#
+# This project is a document retrieval and generation system using:
+# - FastAPI for the web server
+# - Docling for PDF processing and chunking
+# - BGE-M3 embeddings for semantic search
+# - LanceDB for vector storage
+# - Qwen for LLM-based answer generation
+#
+# Direct dependencies match the Windows Conda environment ragOnFastApi
+# (Python 3.11). Install with: python -m pip install -r requirements.txt
+# ============================================================================
 
-# CUDA 13 build of PyTorch (pip would otherwise pick the CPU-only wheel on Windows)
+# ============================================================================
+# Core Web Framework & Dependencies
+# ============================================================================
+fastapi==0.142.2           # FastAPI web framework
+uvicorn[standard]==0.54.0  # ASGI server
+python-multipart==0.0.32   # Form/file upload parsing
+pydantic==2.13.5           # Data validation
+
+# ============================================================================
+# Background Task Queue
+# ============================================================================
+sqlalchemy==2.1.9          # SQL toolkit and ORM for persistent job storage
+
+# ============================================================================
+# Data Processing & Storage
+# ============================================================================
+pandas==3.0.6              # Data manipulation and analysis
+pyarrow==25.0.1            # Apache Arrow for efficient columnar data
+lancedb==0.39.0            # Vector database for semantic search
+docling==2.129.0           # PDF document parsing and processing
+
+# ============================================================================
+# Embeddings & LLM Models
+# ============================================================================
+sentence-transformers==6.1.0  # BGE-M3 embedding model and CrossEncoder reranker
+transformers==5.17.0          # Hugging Face transformers for Qwen LLM
+accelerate==1.15.0            # Model loading and inference
+bitsandbytes==0.50.2          # Quantization for efficient GPU memory usage
+
+# ============================================================================
+# PyTorch with CUDA 13 Support (Windows & Linux)
+# ============================================================================
+# Note: These are configured for CUDA 13.0 to support GPU inference.
+# CPU-only installations should modify torch to torch>=2.0.0 without +cu130.
+# See PRODUCTION_DEPLOYMENT.md for GPU/CPU setup instructions.
+# ============================================================================
 --extra-index-url https://download.pytorch.org/whl/cu130
-torch==2.14.0+cu130
-torchvision==0.29.0+cu130
+torch==2.14.0+cu130         # PyTorch with CUDA 13.0 support
+torchvision==0.29.0+cu130   # Torch vision utilities (for image processing)
+
+# ============================================================================
+# Optional: Production & Deployment
+# ============================================================================
+# Uncomment these for production deployments:
+#
+# gunicorn>=21.0.0            # Production WSGI HTTP server
+# python-dotenv>=1.0.0        # Load environment variables from .env
+# python-json-logger>=2.0.0   # JSON logging for production monitoring
+#
+# Docker deployment: See PRODUCTION_DEPLOYMENT.md for Dockerfile template
+# ============================================================================
+
+# ============================================================================
+# Development & Testing (Optional)
+# ============================================================================
+# Uncomment these for development:
+#
+# pytest>=7.0.0               # Testing framework
+# pytest-asyncio>=0.21.0      # Async test support
+# black>=23.0.0               # Code formatter
+# ruff>=0.1.0                 # Fast Python linter
+# mypy>=1.0.0                 # Static type checker
+# ============================================================================

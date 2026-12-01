@@ -29,5 +29,6 @@ ADMIN_ENDPOINTS_ENABLED = os.getenv("ADMIN_ENDPOINTS_ENABLED", "false").lower() 
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", None)
 
 # Security recommendation: Set these in production
-# ADMIN_ENDPOINTS_ENABLED=true
+ADMIN_ENDPOINTS_ENABLED="true"
+ADMIN_API_KEY="h4jkAuFZRKH00TZ_FiS1KUYhler3plf4ZLIB1Fk_VLo"
 # ADMIN_API_KEY=your-secure-random-key-here

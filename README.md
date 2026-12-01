@@ -11,13 +11,17 @@ PDF -> Docling -> HybridChunker -> BGE-M3 -> LanceDB -> vector search -> Qwen3
 Windows PowerShell:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+conda create -n engineering-rag python=3.11
+conda activate engineering-rag
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-If PowerShell blocks activation, run the application with `.venv\Scripts\python.exe` directly or adjust your execution policy according to your environment.
+The pinned direct dependencies reflect the Windows `ragOnFastApi` Conda
+environment. Transitive dependencies are resolved by pip, so this is not a
+complete lockfile. The PyTorch packages target CUDA 13; GPU inference requires
+a compatible NVIDIA GPU and driver. CPU-only or other platforms may require
+different PyTorch wheels.
 
 ## 2. Run
 
